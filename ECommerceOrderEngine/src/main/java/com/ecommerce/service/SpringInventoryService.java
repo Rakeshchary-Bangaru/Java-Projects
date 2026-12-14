@@ -91,10 +91,13 @@ public class SpringInventoryService {
             );
         }
 
-        inventoryRepository.releaseStock(
-                productId,
-                quantity
-        );
+        int rowsAffected = inventoryRepository.releaseStock(productId,quantity);
+
+        if(rowsAffected != 1){
+            throw new IllegalStateException("Inventory release failed for product: " + productId);
+        }
+
+
     }
 
     @Transactional

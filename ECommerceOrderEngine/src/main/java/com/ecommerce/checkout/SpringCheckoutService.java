@@ -22,6 +22,7 @@ import com.ecommerce.repository.SpringDataOrderRepository;
 import com.ecommerce.repository.SpringDataPaymentRepository;
 
 
+import org.springframework.data.domain.jaxb.SpringDataJaxb;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -237,5 +238,82 @@ public class SpringCheckoutService {
 
 
         return savedOrder;
+    }
+
+    /**
+     * Creates an unpaid order for an external payment gateway.
+     *
+     * Inventory reservation and order creation occur in one
+     * transaction.
+     *
+     * Stripe/Razorpay payment is initiated separately through
+     * PaymentOrchestrationService.
+     *
+     * The order must remain CREATED until a payment attempt
+     * is prepared.
+     */
+
+    @Transactional
+    public Order createOrderForPayment(
+            long orderId,
+            Customer customer,
+            Cart cart,
+            PaymentType paymentType
+    ){
+        if(orderId <= 0){
+            throw new IllegalArgumentException("Order id must be greater than zero");
+        }
+
+        if (customer == null) {
+            throw new IllegalArgumentException(
+                    "Customer cannot be null"
+            );
+        }
+
+        if (cart == null
+                || cart.getItems() == null
+                || cart.getItems().isEmpty()) {
+
+            throw new IllegalArgumentException(
+                    "Cart cannot be null or empty"
+            );
+        }
+
+        if(paymentType == null){
+            throw new IllegalArgumentException("Payment type cannot be null");
+        }
+
+        if(orderRepository.existsById(orderId)){
+            throw new IllegalStateException("Order ID already exists: " + orderId);
+        }
+
+        List<OrderItem> orderItems = cart.getItems()
+                .stream()
+                .map(item ->
+                        new OrderItem(item.getProduct(),
+                                item.getQuantity()))
+                .toList();
+
+
+        for(CartItem item : cart.getItems()){
+            int rowsAffected =
+                    inventoryRepository.reserveStock(
+                            item.getProduct().getId(),
+                            item.getQuantity()
+                    );
+
+            if(rowsAffected == 0){
+                throw new InsufficientStockException("Insufficient stock for product " + item.getProduct().getId());
+            }
+        }
+
+        Order order = new Order.Builder()
+                .id(orderId)
+                .customer(customer)
+                .items(orderItems)
+                .paymentType(paymentType)
+                .build();
+
+        return orderRepository.save(order);
     }
 }

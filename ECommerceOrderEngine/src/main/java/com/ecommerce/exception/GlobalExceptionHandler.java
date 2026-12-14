@@ -13,8 +13,10 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import com.ecommerce.exception.InsufficientStockException;
 import com.ecommerce.exception.PaymentFailedException;
+import com.ecommerce.exception.OrderCancellationConflictException;
 
 import java.time.LocalDateTime;
+import java.util.Map;
 
 
 @RestControllerAdvice
@@ -136,4 +138,36 @@ public class GlobalExceptionHandler {
                 .status(HttpStatus.PAYMENT_REQUIRED)
                 .body(response);
     }
+
+    @ExceptionHandler(OrderCancellationConflictException.class)
+    public ResponseEntity<ApiErrorResponse> handleCancellationConflict(
+            OrderCancellationConflictException exception,
+            HttpServletRequest request
+    ) {
+        ApiErrorResponse response = new ApiErrorResponse(
+                LocalDateTime.now(),
+                HttpStatus.CONFLICT.value(),
+                "Order Cancellation Conflict",
+                exception.getMessage(),
+                request.getRequestURI()
+        );
+
+        return ResponseEntity
+                .status(HttpStatus.CONFLICT)
+                .body(response);
+    }
+
+
+    @ExceptionHandler(RefundNotEligibleException.class)
+    public ResponseEntity<Map<String, String>> handleRefundNotEligible(
+            RefundNotEligibleException exception
+    ) {
+        return ResponseEntity
+                .status(HttpStatus.CONFLICT)
+                .body(Map.of(
+                        "message",
+                        exception.getMessage()
+                ));
+    }
+
 }

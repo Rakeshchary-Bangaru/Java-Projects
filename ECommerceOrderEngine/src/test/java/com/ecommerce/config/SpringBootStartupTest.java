@@ -43,6 +43,17 @@ class SpringBootStartupTest {
             Environment environment =
                     context.getEnvironment();
 
+            assertTrue(
+                    environment.acceptsProfiles(
+                            org.springframework.core.env.Profiles.of("test")
+                    )
+            );
+
+            assertEquals(
+                    "jdbc:mysql://localhost:3306/ecommerce_test_db",
+                    environment.getProperty("spring.datasource.url")
+            );
+
 
             assertNotNull(productRepository);
             assertNotNull(productService);

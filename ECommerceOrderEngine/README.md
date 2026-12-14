@@ -1,4 +1,3 @@
-
 # High-Throughput E-Commerce Order Processing & Analytics Engine
 
 ## Overview
@@ -9,7 +8,7 @@ The project demonstrates the evolution of enterprise application development thr
 
 Rather than building separate applications for each technology, the project progressively introduces new architectural layers, persistence mechanisms, security capabilities, and infrastructure.
 
-**Current Version: V7**
+**Current Version: V8 — Payment Gateway Integration, Refunds & AWS Deployment**
 
 **Live Application:** https://dsohu6n1v0a1o.cloudfront.net
 
@@ -29,6 +28,7 @@ Rather than building separate applications for each technology, the project prog
 | Monitoring | Spring Boot Actuator, Micrometer |
 | Database Migrations | Flyway |
 | Testing | JUnit 5, Mockito, Spring Boot Test |
+| Payments | Razorpay Test Mode, Stripe Checkout integration, signed webhooks, reconciliation, refunds |
 | Cloud | AWS EC2, RDS, S3, CloudFront |
 | Reverse Proxy | Nginx |
 | Build Tools | Maven, npm, Vite |
@@ -46,9 +46,10 @@ Rather than building separate applications for each technology, the project prog
 | V5 | Spring Framework and Spring Boot |
 | V6 | REST APIs, Spring Data JPA, React and Spring AOP |
 | V7 | Spring Security, JWT, OAuth2, Log4j2, monitoring and AWS |
-| V8 | Spring AI (Planned) |
-| V9 | Docker and Microservices (Planned) |
-| V10 | Kubernetes, Docker and Jenkins CI/CD (Planned) |
+| V8 | Payment gateway integrations, webhooks, reconciliation, refunds and AWS redeployment |
+| V9 | Spring AI, RAG, secure chatbot, agentic shopping and AI policy gateway (Planned) |
+| V10 | Docker and Microservices (Planned) |
+| V11 | Kubernetes, Docker and Jenkins CI/CD (Planned) |
 
 ---
 
@@ -834,7 +835,7 @@ Spring Boot
 - Environment-Based Configuration
 - Embedded Server Deployment
 
-V5 establishes the framework foundation used by V6 and V7.
+V5 establishes the framework foundation used by later versions.
 
 ---
 
@@ -1026,7 +1027,7 @@ Auditing should record relevant operational information without logging password
 
 # V7 – Spring Security + Log4j2 + Monitoring + AWS
 
-**Current Version**
+**Completed — Security and infrastructure foundation**
 
 V7 introduces authentication, authorization, identity management, production-style logging, monitoring and cloud deployment.
 
@@ -1394,7 +1395,7 @@ Spring Data JPA / Hibernate
 MySQL
 ```
 
-The deployed environment has previously reported 11 successfully validated migrations.
+V7 established migrations V1–V11. V8 added V12–V16 for payment attempts, checkout creation tracking, webhook events and refunds. The AWS RDS `ecommerce` schema reached Flyway V16 during the December 2026 V8 deployment.
 
 ---
 
@@ -1506,7 +1507,7 @@ Run the test suite:
 mvn test
 ```
 
-The project has previously reported a V7 test run with more than 500 passing tests. The current exact test count should be taken from the latest Maven Surefire reports rather than assumed from historical runs.
+The project has reported hundreds of passing automated tests across successive releases. Verify the current exact count using the latest Maven Surefire reports (`target/surefire-reports`) before publishing a numerical claim.
 
 ---
 
@@ -1657,9 +1658,9 @@ The application uses HTTPS for browser-facing production traffic.
 
 ---
 
-## Known Issues and Ongoing Verification
+## Historical V7 Stabilization Notes
 
-The following items are being checked as part of current V7 testing:
+The following items were tracked during V7 testing; they should not be interpreted as verified unresolved issues in V8:
 
 - Product-edit validation returning an unexpected HTTP 400 for an existing positive product ID.
 - End-to-end checkout verification for ROOT, SELLER_ADMIN and IT_SUPPORT.
@@ -1667,25 +1668,145 @@ The following items are being checked as part of current V7 testing:
 - Consistency of role-based behavior between React and Spring Boot.
 - Full regression testing after frontend authorization changes.
 
-These items are part of V7 stabilization, not completed future-version features.
+Recheck these historical items against current automated tests and the deployed V8 application before treating them as outstanding defects.
 
 ---
 
-# V8 – Spring AI (Planned)
+# V8 – Payment Gateways, Webhooks, Refunds & AWS Redeployment
 
-V8 will introduce **Spring AI** into ECommerceOrderEngine.
+**Current Version — Implemented; production payment-provider validation is environment-dependent**
+
+V8 extends the Spring Boot and React architecture with provider-based payment integration, payment attempt persistence, signed webhook processing, reconciliation, refund processing, and customer order cancellation. The existing AWS application was updated in place, retaining its CloudFront distribution and MySQL database.
+
+## V8 Features
+
+- Stripe Checkout gateway integration and signed webhook endpoint (provider enablement and live transaction validation depend on deployment configuration).
+- Razorpay Test Mode integration for payment checkout, signature verification and webhooks.
+- Payment gateway abstraction (`PaymentGateway`) and provider registry for provider selection.
+- Payment attempts persisted with provider identifiers, idempotency keys, status and audit timestamps.
+- Transactional checkout coordination, pessimistic locking and duplicate-request handling.
+- Checkout-creation claiming, uncertain-outcome recovery and payment reconciliation.
+- Signed payment webhooks, duplicate-event tracking and idempotent event processing.
+- Payment refunds, refund history, reconciliation and recovery workflows.
+- ROOT-authorized refund management and customer order cancellation controls.
+- React checkout and payment success flows, with AWS-hosted frontend and backend.
+- Automated controller, service, security, webhook and database-integration tests.
+
+## Payment Architecture
+
+```text
+React Checkout / Order UI
+          |
+          v
+Spring Security + Authorized Checkout APIs
+          |
+          v
+Payment Orchestration Service
+          |
+          +---- PaymentAttemptService (MySQL / order locking)
+          |
+          +---- PaymentGatewayRegistry
+          |          |
+          |          +---- Razorpay (Test Mode configured on AWS)
+          |          +---- Stripe (Checkout integration; disabled on AWS)
+          |
+          v
+Provider Checkout Session -> Customer completes payment with provider
+          |
+          v
+Signed Provider Webhook / Verified Reconciliation
+          |
+          v
+Payment Status + Order State (MySQL)
+```
+
+Payment initiation and payment confirmation are separate concerns: a checkout-session response is not proof that funds have been captured. The server verifies payment results through trusted provider events or reconciliation before recording the appropriate payment state.
+
+## Webhooks and Reconciliation
+
+| Provider | Webhook endpoint | Deployment note |
+|---|---|---|
+| Razorpay | `POST /api/webhooks/razorpay` | Signed webhook handler; configure the provider's Test Mode subscription to the AWS HTTPS endpoint. |
+| Stripe | `POST /api/webhooks/stripe` | Implementation present; Stripe remains disabled in the documented AWS configuration until separately enabled and tested. |
+
+For the existing CloudFront deployment, the intended Razorpay Test Mode webhook URL is:
+
+`https://dsohu6n1v0a1o.cloudfront.net/api/webhooks/razorpay`
+
+The controller verifies the raw webhook payload with the provider signature before processing event data. Event IDs are stored to support deduplication. Provider reconciliation handles cases where the checkout result is delayed or uncertain. Actual webhook subscription state and delivery success must be verified in the provider dashboard and logs; deploying an endpoint alone does not confirm delivery.
+
+## Refunds and Order Cancellation
+
+Refund handling tracks its own state, idempotency key, provider refund identifier, amount and timestamps. The application includes ROOT-facing refund operations and reconciliation/recovery paths. Existing order and payment ownership and authorization rules remain enforced by Spring services; frontend visibility alone is not an authorization mechanism.
+
+## Database Migrations — V12–V16
+
+| Migration | Purpose |
+|---|---|
+| `V12__create_payment_attempts.sql` | Persist payment attempts and constraints. |
+| `V13__add_checkout_creation_tracking.sql` | Track checkout creation and claims. |
+| `V14__create_payment_webhook_events.sql` | Track provider webhook events and processing. |
+| `V15__allow_failed_checkout_creation.sql` | Add failed checkout-creation state. |
+| `V16__create_payment_refunds.sql` | Persist refund attempts and states. |
+
+The AWS `ecommerce` MySQL RDS database was upgraded from Flyway V11 to V16 with all five migrations applied successfully. A manual pre-deployment RDS snapshot and previous WAR backup were preserved for recovery.
+
+## V8 AWS Deployment
+
+| Component | Implementation |
+|---|---|
+| Frontend | React/Vite build in the existing private S3 frontend bucket, served through CloudFront. |
+| Backend | Java 21 executable WAR on the existing EC2 instance, managed by systemd and proxied through Nginx. |
+| Database | Existing Amazon RDS MySQL, migrated to Flyway V16. |
+| Payment credentials | Environment variables loaded by systemd; never committed to Git. |
+| Distribution | Existing CloudFront URL and `/api/*` routing preserved. |
+| Artifacts | Private S3 staging bucket used for WAR transfer, not for backend execution. |
+
+Deployment checks confirmed that the new WAR matched its SHA-256 source hash, the Spring Boot service started, Flyway successfully applied V12–V16, and `/actuator/health` returned HTTP 200 locally. The public `/api/products` endpoint also returned product data through CloudFront.
+
+### Configuration (names only — do not commit values)
+
+```dotenv
+RAZORPAY_ENABLED=false
+RAZORPAY_KEY_ID=
+RAZORPAY_KEY_SECRET=
+RAZORPAY_WEBHOOK_SECRET=
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
+```
+
+Set `RAZORPAY_ENABLED=true` only in the intended deployment environment after entering genuine Test Mode credentials. Stripe is disabled in the currently documented AWS configuration. Never store actual keys, webhook secrets, JWT secrets, or database passwords in source control.
+
+## V8 Validation Scope
+
+- Verify customer, seller, support and ROOT authorization boundaries.
+- Test checkout, payment capture, duplicate callbacks, out-of-order events and reconciliation.
+- Test refunds, refund webhooks, failures and idempotent retries.
+- Test cart-to-order behavior and status synchronization.
+- Verify Razorpay Test Mode webhook delivery to CloudFront and the corresponding database updates.
+- Re-run complete backend tests and frontend build before publishing a final test-count claim.
+
+---
+
+# V9 – Spring AI, RAG & Agentic AI (Planned)
+
+V9 will introduce **Spring AI** into ECommerceOrderEngine.
 
 The objective is to extend the existing Spring Boot application with AI-powered features while preserving its existing security, persistence and business workflows.
 
 ## Planned Features
 
-- Spring AI integration
-- AI-powered product recommendations
-- Product discovery assistance
-- Conversational shopping assistant
-- Natural-language product search
-- Context-aware customer assistance
-- AI service integration with existing REST APIs
+- Spring AI ChatClient, provider integration and conversation memory.
+- General conversational assistant for guests and authenticated users.
+- Read-only, ownership-verified customer order and payment-status tools using minimal DTOs.
+- Retrieval-augmented generation (RAG) for product documentation, FAQs, shipping and return policies.
+- Embeddings and vector database integration with document access filtering.
+- Semantic product discovery and natural-language product search.
+- Agentic product search, inventory lookup, cart operations and human-approved unpaid order creation.
+- No agent access to payment initiation, payment credentials, payment capture or refunds.
+- AI Security Gateway with identity-bound tool permissions, policy checks, audit logging and adversarial tests.
+- Safe handling of prompt injection, irrelevant questions and unauthorized requests.
+- Optional seller-generated product descriptions and images in later iterations.
 
 ## Proposed Architecture
 
@@ -1713,13 +1834,13 @@ AI Response
 - Avoid exposing application secrets to AI providers
 - Control model API costs and usage
 
-**Status: Planned — not implemented in V7.**
+**Status: Planned — not implemented in V8.**
 
 ---
 
-# V9 – Docker + Microservices (Planned)
+# V10 – Docker + Microservices (Planned)
 
-V9 will focus on containerization and a transition toward microservices architecture.
+V10 will focus on containerization and a transition toward microservices architecture.
 
 The objective is to understand independent deployment, service boundaries, container networking and distributed application design.
 
@@ -1791,13 +1912,13 @@ Docker Environment
 
 Microservice decomposition will be performed only after evaluating consistency, deployment complexity and operational cost.
 
-**Status: Planned — not implemented in V7.**
+**Status: Planned — not implemented in V8.**
 
 ---
 
-# V10 – Kubernetes + Docker + Jenkins CI/CD (Planned)
+# V11 – Kubernetes + Docker + Jenkins CI/CD (Planned)
 
-V10 will focus on container orchestration and automated software delivery.
+V11 will focus on container orchestration and automated software delivery.
 
 The goal is to deploy and manage containerized services using Kubernetes and automate build, test and deployment workflows through Jenkins.
 
@@ -1894,7 +2015,7 @@ Deployment Verification
 
 Kubernetes infrastructure selection will depend on technical needs and cost constraints.
 
-**Status: Planned — not implemented in V7.**
+**Status: Planned — not implemented in V8.**
 
 ---
 
@@ -1904,7 +2025,6 @@ Further enhancements may include:
 
 - Redis caching
 - Kafka-based event-driven workflows
-- Payment idempotency
 - Transactional outbox patterns
 - Distributed transaction strategies
 - Testcontainers
@@ -1948,18 +2068,24 @@ V6  REST APIs + Spring Data JPA
       v
 V7  Spring Security + JWT + OAuth2
     + Log4j2 + Monitoring + AWS
-     CURRENT
+     COMPLETED
       |
       v
-V8  Spring AI
+V8  Payment Gateways + Webhooks
+    + Refunds + AWS Redeployment
+     CURRENT / IMPLEMENTED
+      |
+      v
+V9  Spring AI + RAG + Agentic AI
+    + AI Security Gateway
      PLANNED
       |
       v
-V9  Docker + Microservices
+V10 Docker + Microservices
      PLANNED
       |
       v
-V10 Kubernetes + Docker
+V11 Kubernetes + Docker
     + Jenkins CI/CD
      PLANNED
 ```
@@ -1994,17 +2120,17 @@ ECommerceOrderEngine is designed as a progressive software engineering project t
 
 ## Project Status
 
-**Current Version:** V7
+**Current Version:** V8 — Payments and Refunds
 
 **Live Application:** https://dsohu6n1v0a1o.cloudfront.net
 
-**Completed:** V1–V7
+**Completed:** V1–V8
 
-**Next Planned Version:** V8 — Spring AI
+**Next Planned Version:** V9 — Spring AI, RAG and Agentic AI
 
 **Future Versions:**
-- V9 — Docker and Microservices
-- V10 — Kubernetes, Docker and Jenkins CI/CD
+- V10 — Docker and Microservices
+- V11 — Kubernetes, Docker and Jenkins CI/CD
 
 ---
 

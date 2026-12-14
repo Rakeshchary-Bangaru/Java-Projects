@@ -9,6 +9,10 @@ import org.springframework.data.repository.query.Param;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
+
+
 
 public interface SpringDataOrderRepository
         extends JpaRepository<Order, Long> {
@@ -76,4 +80,19 @@ public interface SpringDataOrderRepository
     List<Order> findDetailedByCustomerId(
             @Param("customerId") long customerId
     );
+
+    /*
+     * Lock an existing order while coordinating
+     * payment-attempt creation or payment confirmation.
+     *
+     * Must be called inside a transaction.
+     */
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT o
+            FROM Order o
+            WHERE o.id = :orderId
+            """)
+    Optional<Order> findByIdForUpdate(@Param("orderId") long orderId);
 }

@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -237,57 +238,30 @@ class SpringOrderServiceTest {
     /*
      * updateStatus()
      */
+
     @Test
     void shouldUpdateOrderStatus() {
 
-        long orderId = 9901001L;
+        long orderId =  9901001L;
 
+        Order order = mock(Order.class);
 
-        Order order =
-                mock(Order.class);
+        when(orderRepository.findByIdForUpdate(orderId))
+                .thenReturn(Optional.of(order));
 
+        when(order.getStatus())
+                .thenReturn(OrderStatus.PAID);
 
-        /*
-         * We use an actual enum value from your OrderStatus
-         * without assuming a specific enum constant.
-         */
-        OrderStatus newStatus =
-                OrderStatus.values()[0];
-
-
-        when(
-                orderRepository.findById(
-                        orderId
-                )
-        )
-                .thenReturn(
-                        Optional.of(order)
-                );
-
-
-        Order result =
-                orderService.updateStatus(
-                        orderId,
-                        newStatus
-                );
-
-
-        assertSame(
-                order,
-                result
+        Order result = orderService.updateStatus(
+                orderId,
+                OrderStatus.PROCESSING
         );
 
+        assertSame(order, result);
 
-        verify(orderRepository)
-                .findById(
-                        orderId
-                );
+        verify(orderRepository).findByIdForUpdate(orderId);
 
-
-        verify(order)
-                .updateStatus(
-                        newStatus
-                );
+        verify(order).updateStatus(OrderStatus.PROCESSING);
     }
 
 
@@ -326,48 +300,27 @@ class SpringOrderServiceTest {
     /*
      * updateStatus() missing order
      */
+
     @Test
     void shouldThrowExceptionWhenUpdatingStatusOfMissingOrder() {
 
-        long orderId = 9999999L;
+        long missingOrderId = 999999L;
 
+        when(orderRepository.findByIdForUpdate(missingOrderId))
+                .thenReturn(Optional.empty());
 
-        OrderStatus newStatus =
-                OrderStatus.values()[0];
-
-
-        when(
-                orderRepository.findById(
-                        orderId
+        assertThrows(
+                ResourceNotFoundException.class,
+                () -> orderService.updateStatus(
+                        missingOrderId,
+                        OrderStatus.PROCESSING
                 )
-        )
-                .thenReturn(
-                        Optional.empty()
-                );
-
-
-        ResourceNotFoundException exception =
-                assertThrows(
-                        ResourceNotFoundException.class,
-                        () ->
-                                orderService.updateStatus(
-                                        orderId,
-                                        newStatus
-                                )
-                );
-
-
-        assertEquals(
-                "Order not found: 9999999",
-                exception.getMessage()
         );
 
-
         verify(orderRepository)
-                .findById(
-                        orderId
-                );
+                .findByIdForUpdate(missingOrderId);
     }
+
 
 
     /*
@@ -377,41 +330,23 @@ class SpringOrderServiceTest {
      * and method should return true.
      */
     @Test
-    void shouldDeleteExistingOrder() {
+    void shouldRejectDirectDeletionOfExistingOrder() {
 
-        long orderId = 9901001L;
+        long orderId = 1001L;
 
-
-        when(
-                orderRepository.existsById(
-                        orderId
-                )
-        )
-                .thenReturn(true);
-
-
-        boolean result =
-                orderService.deleteById(
-                        orderId
+        UnsupportedOperationException exception =
+                assertThrows(
+                        UnsupportedOperationException.class,
+                        () -> orderService.deleteById(orderId)
                 );
 
+        assertTrue(
+                exception.getMessage()
+                        .contains("Direct order deletion is disabled")
+        );
 
-        assertTrue(result);
-
-
-        verify(orderRepository)
-                .existsById(
-                        orderId
-                );
-
-
-        verify(orderRepository)
-                .deleteById(
-                        orderId
-                );
+        verifyNoInteractions(orderRepository);
     }
-
-
     /*
      * deleteById()
      *
@@ -419,41 +354,16 @@ class SpringOrderServiceTest {
      * and deleteById() must not be called.
      */
     @Test
-    void shouldReturnFalseWhenDeletingMissingOrder() {
+    void shouldRejectDirectDeletionWithoutCheckingExistence() {
 
-        long orderId = 9999999L;
+        long missingOrderId = 999999L;
 
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> orderService.deleteById(missingOrderId)
+        );
 
-        when(
-                orderRepository.existsById(
-                        orderId
-                )
-        )
-                .thenReturn(false);
-
-
-        boolean result =
-                orderService.deleteById(
-                        orderId
-                );
-
-
-        assertFalse(result);
-
-
-        verify(orderRepository)
-                .existsById(
-                        orderId
-                );
-
-
-        verify(
-                orderRepository,
-                never()
-        )
-                .deleteById(
-                        orderId
-                );
+        verifyNoInteractions(orderRepository);
     }
 
     /*
@@ -560,4 +470,57 @@ class SpringOrderServiceTest {
                 orderRepository
         );
     }
+
+
+    @Test
+    void shouldRejectManualCancellation() {
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> orderService.updateStatus(
+                        100L,
+                        OrderStatus.CANCELLED
+                )
+        );
+
+        verifyNoInteractions(orderRepository);
+    }
+
+    @Test
+    void shouldRejectManualPaidStatus() {
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> orderService.updateStatus(
+                        100L,
+                        OrderStatus.PAID
+                )
+        );
+
+        verifyNoInteractions(orderRepository);
+    }
+
+    @Test
+    void shouldRejectSkippingFulfillmentStages() {
+
+        long orderId = 100L;
+
+        Order order = mock(Order.class);
+
+        when(orderRepository.findByIdForUpdate(orderId))
+                .thenReturn(Optional.of(order));
+
+        when(order.getStatus()).thenReturn(OrderStatus.PAID);
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> orderService.updateStatus(
+                        orderId,
+                        OrderStatus.DELIVERED
+                )
+        );
+
+        verify(order, never()).updateStatus(any());
+    }
+
 }
