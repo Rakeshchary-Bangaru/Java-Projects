@@ -174,7 +174,7 @@ class CheckoutControllerTest {
 
 
         when(
-                checkoutService.checkout(
+                checkoutService.createOrderForPayment(
                         eq(orderId),
                         eq(customer),
                         any(Cart.class),
@@ -314,13 +314,12 @@ class CheckoutControllerTest {
                 );
 
 
-        verify(checkoutService)
-                .checkout(
-                        eq(orderId),
-                        eq(customer),
-                        any(Cart.class),
-                        any()
-                );
+        verify(checkoutService).createOrderForPayment(
+                eq(orderId),
+                eq(customer),
+                any(Cart.class),
+                any()
+        );
 
 
         verify(orderService)
@@ -667,7 +666,7 @@ class CheckoutControllerTest {
 
 
         when(
-                checkoutService.checkout(
+                checkoutService.createOrderForPayment(
                         eq(orderId),
                         eq(customer),
                         any(Cart.class),
@@ -794,13 +793,12 @@ class CheckoutControllerTest {
                 );
 
 
-        verify(checkoutService)
-                .checkout(
-                        eq(orderId),
-                        eq(customer),
-                        any(Cart.class),
-                        any()
-                );
+        verify(checkoutService).createOrderForPayment(
+                eq(orderId),
+                eq(customer),
+                any(Cart.class),
+                any()
+        );
 
 
         verify(orderService)

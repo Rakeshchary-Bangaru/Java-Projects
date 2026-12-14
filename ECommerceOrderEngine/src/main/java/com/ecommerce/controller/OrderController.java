@@ -9,6 +9,8 @@ import com.ecommerce.model.OrderItem;
 
 import com.ecommerce.service.SpringOrderService;
 
+import org.springframework.security.access.prepost.PreAuthorize;
+
 import jakarta.validation.Valid;
 
 import org.springframework.http.ResponseEntity;
@@ -19,6 +21,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/orders")
+@PreAuthorize("hasRole('ROOT')")
 public class OrderController {
 
     private final SpringOrderService orderService;
@@ -55,21 +58,17 @@ public class OrderController {
 
 
     @PatchMapping("/{id}/status")
+    @PreAuthorize("hasRole('ROOT')")
     public ResponseEntity<OrderResponse> updateOrderStatus(
             @PathVariable long id,
-            @Valid
-            @RequestBody
-            OrderStatusUpdateRequest request) {
+            @Valid @RequestBody OrderStatusUpdateRequest request) {
 
-        Order order =
-                orderService.updateStatus(
-                        id,
-                        request.getStatus()
-                );
-
-        return ResponseEntity.ok(
-                toResponse(order)
+        Order order = orderService.updateStatus(
+                id,
+                request.getStatus()
         );
+
+        return ResponseEntity.ok(toResponse(order));
     }
 
 

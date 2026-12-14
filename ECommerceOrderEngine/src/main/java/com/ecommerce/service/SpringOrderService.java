@@ -57,10 +57,15 @@ public class SpringOrderService {
     }
 
 
+
     @Transactional
-    public Order updateStatus(
-            long orderId,
-            OrderStatus status) {
+    public Order updateStatus(long orderId, OrderStatus status) {
+
+        if (orderId <= 0) {
+            throw new IllegalArgumentException(
+                    "Order ID must be positive"
+            );
+        }
 
         if (status == null) {
             throw new IllegalArgumentException(
@@ -68,15 +73,57 @@ public class SpringOrderService {
             );
         }
 
-        Order order =
-                orderRepository
-                        .findById(orderId)
-                        .orElseThrow(() ->
-                                new ResourceNotFoundException(
-                                        "Order not found: "
-                                                + orderId
-                                )
-                        );
+        /*
+         * Payment and cancellation statuses must only be
+         * changed by their dedicated transactional workflows.
+         */
+        if (status != OrderStatus.PROCESSING
+                && status != OrderStatus.SHIPPED
+                && status != OrderStatus.DELIVERED) {
+
+            throw new IllegalStateException(
+                    "This order status requires a dedicated workflow: "
+                            + status
+            );
+        }
+
+        /*
+         * Lock the order to serialize fulfillment updates.
+         */
+        Order order = orderRepository
+                .findByIdForUpdate(orderId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Order not found: " + orderId
+                        )
+                );
+
+        OrderStatus current = order.getStatus();
+
+        /*
+         * Allow an idempotent request for an already
+         * established fulfillment status.
+         */
+        if (current == status) {
+            return order;
+        }
+
+        boolean allowed =
+                (current == OrderStatus.PAID
+                        && status == OrderStatus.PROCESSING)
+                        ||
+                        (current == OrderStatus.PROCESSING
+                                && status == OrderStatus.SHIPPED)
+                        ||
+                        (current == OrderStatus.SHIPPED
+                                && status == OrderStatus.DELIVERED);
+
+        if (!allowed) {
+            throw new IllegalStateException(
+                    "Invalid order transition: "
+                            + current + " -> " + status
+            );
+        }
 
         order.updateStatus(status);
 
@@ -87,13 +134,16 @@ public class SpringOrderService {
     @Transactional
     public boolean deleteById(long id) {
 
-        if (!orderRepository.existsById(id)) {
-            return false;
+        if (id <= 0) {
+            throw new IllegalArgumentException(
+                    "Order ID must be positive"
+            );
         }
 
-        orderRepository.deleteById(id);
-
-        return true;
+        throw new UnsupportedOperationException(
+                "Direct order deletion is disabled. "
+                        + "Use the dedicated cancellation workflow."
+        );
     }
 
     /*

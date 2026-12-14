@@ -115,13 +115,12 @@ public class CheckoutController {
         }
 
 
-        Order order =
-                checkoutService.checkout(
-                        request.getOrderId(),
-                        customer,
-                        cart,
-                        request.getPaymentType()
-                );
+        Order order = checkoutService.createOrderForPayment(
+                request.getOrderId(),
+                customer,
+                cart,
+                request.getPaymentType()
+        );
 
 
         /*

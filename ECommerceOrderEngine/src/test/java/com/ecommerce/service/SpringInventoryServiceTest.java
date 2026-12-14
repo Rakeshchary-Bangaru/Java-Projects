@@ -353,6 +353,31 @@ class SpringInventoryServiceTest {
                 );
     }
 
+    @Test
+    void shouldRejectInventoryReleaseWhenProductNotFound() {
+
+        long productId = 7001L;
+        int quantity = 5;
+
+        when(inventoryRepository.releaseStock(
+                productId,
+                quantity
+        )).thenReturn(0);
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> inventoryService.releaseStock(
+                        productId,
+                        quantity
+                )
+        );
+
+        verify(inventoryRepository).releaseStock(
+                productId,
+                quantity
+        );
+    }
+
 
     /*
      * reserveStock()
@@ -439,6 +464,10 @@ class SpringInventoryServiceTest {
         long productId = 7001L;
         int quantity = 5;
 
+        when(inventoryRepository.releaseStock(
+                productId,
+                quantity
+        )).thenReturn(1);
 
         inventoryService.releaseStock(
                 productId,

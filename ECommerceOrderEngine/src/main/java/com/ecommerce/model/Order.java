@@ -6,6 +6,7 @@ import java.io.Serializable;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.math.BigDecimal;
 
 /**
  * Represents an order created during the checkout process.
@@ -212,6 +213,21 @@ public  class Order implements Serializable {
                 .mapToDouble(OrderItem::getSubtotal)
                 .sum();
     }
+
+    /**
+     * Calculates the exact total amount using
+     * purchase-time order item prices.
+     *
+     * Used for payment gateway processing.
+     */
+
+    public BigDecimal calculateTotalAmount(){
+        return items.stream()
+                .map(OrderItem::getSubtotalAmount)
+                .reduce(BigDecimal.ZERO,BigDecimal::add);
+    }
+
+
     /**
      * Reconstructs an existing order from persisted state.
      *

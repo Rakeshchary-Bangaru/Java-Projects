@@ -192,6 +192,11 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
 
 
+                        .requestMatchers(
+                                "/api/webhooks/stripe",
+                                "/api/webhooks/razorpay"
+                        ).permitAll()
+
                         /*
                          * PUBLIC AUTHENTICATION
                          */
@@ -293,6 +298,8 @@ public class SecurityConfig {
                          */
                         .anyRequest()
                         .permitAll()
+
+
                 )
 
 

@@ -21,7 +21,7 @@ public class CheckoutRequest {
 
     @Valid
     @NotEmpty
-    private List<CheckoutItemRequest> items;
+    private List<@NotNull CheckoutItemRequest> items;
 
     public long getOrderId() {
         return orderId;
